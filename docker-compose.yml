@@ -1,0 +1,161 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: talentpulse_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-recruitment_db}
+      POSTGRES_USER: ${POSTGRES_USER:-recruitment_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-recruitment_app} -d ${POSTGRES_DB:-recruitment_db}",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - recruitment_internal
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: talentpulse_redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-change_me_redis_password}
+    command:
+      [
+        "sh",
+        "-c",
+        "exec redis-server --appendonly yes --save 60 1000 --requirepass \"$$REDIS_PASSWORD\"",
+      ]
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - recruitment_internal
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: talentpulse_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RESUME_LOCAL_STORAGE_PATH: /var/lib/talentpulse/resumes
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000"
+    volumes:
+      - resume_storage:/var/lib/talentpulse/resumes
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - recruitment_internal
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: talentpulse_worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.resume_worker"]
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      RESUME_LOCAL_STORAGE_PATH: /var/lib/talentpulse/resumes
+    volumes:
+      - resume_storage:/var/lib/talentpulse/resumes
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - recruitment_internal
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-18T16-25-55Z
+    container_name: talentpulse_minio
+    profiles: ["storage"]
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-talentpulse_minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-change_me_minio_secret}
+    command: ["server", "/data", "--console-address", ":9001"]
+    volumes:
+      - minio_data:/data
+    expose:
+      - "9000"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - recruitment_internal
+
+volumes:
+  postgres_data:
+    name: talentpulse_postgres_data
+  redis_data:
+    name: talentpulse_redis_data
+  resume_storage:
+    name: talentpulse_resume_storage
+  minio_data:
+    name: talentpulse_minio_data
+
+networks:
+  recruitment_internal:
+    name: talentpulse_internal
+    driver: bridge

@@ -1,0 +1,6 @@
+{
+  "name": "TalentPulse AI Backend (M1)",
+  "description": "Enterprise AI recruitment and intelligent interviewing platform — Milestone 1 backend foundation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

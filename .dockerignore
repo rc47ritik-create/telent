@@ -1,0 +1,40 @@
+# Version control and environment secrets
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python caches and local virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Frontend / Node workspace artifacts (unrelated to Python API container)
+node_modules/
+dist/
+build/
+coverage/
+package.json
+package-lock.json
+bun.lock
+tsconfig.json
+vite.config.ts
+index.html
+metadata.json
+src/
+
+# Local data and documentation
+.pgdata/
+.redisdata/
+docs/
+tests/
+*.md
